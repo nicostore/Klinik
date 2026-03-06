@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Klinik Local V7 (No WA Support)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding-bottom: 100px; }
+        .sticky-header { position: sticky; top: 0; z-index: 40; background: white; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .patient-card { transition: all 0.2s; border: 1px solid #e5e7eb; }
+        .patient-card.active-card { border: 2px solid #2563EB; background-color: #eff6ff; transform: scale(1.01); }
+        .status-hadir { border-left: 5px solid #10B981; background-color: #ecfdf5; }
+        .status-batal { border-left: 5px solid #EF4444; background-color: #fef2f2; }
+        .status-reschedule { border-left: 5px solid #F59E0B; background-color: #fffbeb; }
+        .status-pending { border-left: 5px solid #9CA3AF; }
+        .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; background: white; padding: 12px; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); z-index: 50; display: flex; gap: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="bg-white p-4 pb-2 border-b">
+    <div class="flex justify-between items-center mb-2">
+        <h1 class="text-xl font-bold text-gray-800">🏥 Klinik App <span class="text-xs font-normal text-blue-600 bg-blue-100 px-1 rounded">v7 Local</span></h1>
+        <button onclick="resetData()" class="text-xs font-bold bg-red-100 text-red-600 px-3 py-1 rounded-full active:bg-red-200"><i class="fas fa-trash"></i> Reset Data</button>
+    </div>
+    
+    <details id="inputSection" class="group bg-gray-50 rounded-lg border border-gray-200">
+        <summary class="list-none flex justify-between items-center cursor-pointer p-3 font-medium text-blue-600">
+            <span>📂 Input Data Pasien</span>
+            <span class="transition group-open:rotate-180">▼</span>
+        </summary>
+        <div class="p-3 pt-0 text-sm text-gray-700 border-t border-gray-200">
+            <textarea id="rawInput" rows="5" class="w-full p-2 border rounded mt-2 text-xs font-mono" placeholder="Paste list WA di sini..."></textarea>
+            <button onclick="processData()" class="w-full bg-blue-600 text-white font-bold py-3 rounded mt-2 shadow active:bg-blue-700">🚀 PROSES LIST</button>
+        </div>
+    </details>
+</div>
+
+<div id="searchContainer" class="sticky-header hidden px-4 py-3">
+    <div class="relative">
+        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400"><i class="fas fa-search"></i></span>
+        <input type="text" id="searchBox" onkeyup="filterPatients()" class="w-full py-3 pl-10 pr-10 text-sm text-gray-900 bg-gray-100 border-0 rounded-full focus:ring-2 focus:ring-blue-500 focus:bg-white transition" placeholder="Cari Nama / Nomor..." autocomplete="off">
+        <button onclick="clearSearch()" class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-gray-600"><i class="fas fa-times-circle"></i></button>
+    </div>
+</div>
+
+<div id="workspace" class="hidden px-4 pt-2">
+    <div id="patientList" class="space-y-3"></div>
+</div>
+
+<div id="bottomBar" class="bottom-bar hidden">
+    <textarea id="finalOutput" class="hidden"></textarea>
+    <button onclick="copyExportResult()" class="flex-1 bg-green-600 text-white font-bold py-3 rounded-lg shadow-lg active:scale-95 transition flex items-center justify-center gap-2">
+        <i class="fas fa-copy"></i> COPY LAPORAN
+    </button>
+</div>
+
+<div id="rescheduleModal" class="fixed inset-0 z-50 hidden">
+    <div class="absolute inset-0 bg-black bg-opacity-60 transition-opacity" onclick="closeModal()"></div>
+    <div class="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl shadow-2xl transform transition-transform duration-300 translate-y-full" id="modalPanel">
+        <div class="p-6">
+            <div class="w-12 h-1 bg-gray-300 rounded-full mx-auto mb-4"></div>
+            <h3 class="text-lg font-bold text-gray-800 mb-4">📅 Atur Jadwal Ulang</h3>
+            
+            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Tanggal Baru</label>
+            <input type="date" id="resDate" class="w-full p-3 border rounded-lg bg-gray-50 mb-1 font-bold text-lg">
+            <p id="previewDay" class="text-sm text-blue-600 font-medium mb-4 text-right">-</p>
+
+            <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Waktu</label>
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <button onclick="selectTime('PAGI')" class="time-btn p-3 border rounded-lg font-bold text-gray-600 active:bg-blue-50">☀️ PAGI</button>
+                <button onclick="selectTime('SORE')" class="time-btn p-3 border rounded-lg font-bold text-gray-600 active:bg-blue-50">🌤️ SORE</button>
+            </div>
+            <input type="hidden" id="selectedTime">
+
+            <button onclick="saveReschedule()" class="w-full bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg active:bg-blue-700">SIMPAN JADWAL</button>
+            <button onclick="closeModal()" class="w-full py-3 text-gray-400 text-sm mt-2">Batal</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let patients = [];
+    let headerText = "";
+    let activeIndex = -1;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const savedData = localStorage.getItem('klinikDataCacheV7');
+        if (savedData) {
+            try {
+                const parsed = JSON.parse(savedData);
+                patients = parsed.patients || [];
+                headerText = parsed.headerText || "";
+                document.getElementById('rawInput').value = parsed.rawInput || "";
+
+                if (patients.length > 0) {
+                    renderList();
+                    document.getElementById('workspace').classList.remove('hidden');
+                    document.getElementById('searchContainer').classList.remove('hidden');
+                    document.getElementById('bottomBar').classList.remove('hidden');
+                    document.getElementById('bottomBar').classList.add('flex');
+                    document.getElementById('inputSection').removeAttribute('open');
+                    exportData();
+                }
+            } catch (e) {
+                console.error("Gagal load cache", e);
+            }
+        } else {
+            document.getElementById('inputSection').setAttribute('open', '');
+        }
+    });
+
+    function saveToLocalCache() {
+        const dataToSave = { patients, headerText, rawInput: document.getElementById('rawInput').value };
+        localStorage.setItem('klinikDataCacheV7', JSON.stringify(dataToSave));
+    }
+
+    function resetData() {
+        if (confirm("⚠️ PERINGATAN:\nApakah Anda yakin ingin MENGHAPUS SEMUA DATA antrian hari ini?")) {
+            localStorage.removeItem('klinikDataCacheV7');
+            location.reload(); 
+        }
+    }
+
+    function processData() {
+        const rawText = document.getElementById('rawInput').value;
+        if(!rawText.trim()) return alert("Isi data dulu ya!");
+
+        const lines = rawText.split('\n');
+        patients = [];
+        headerText = "";
+        let count = 0;
+        
+        // Regex Baru: Mencari baris yang diawali dengan angka dan titik (misal: "1. ")
+        const listRegex = /^(\d+)\.\s+(.*)/; 
+        const phoneRegex = /(08[0-9\s]{8,})/; 
+
+        lines.forEach(line => {
+            if (!line.trim()) { headerText += "\n"; return; }
+            
+            const matchList = line.trim().match(listRegex);
+            
+            if (matchList) {
+                count++;
+                let fullText = matchList[2]; // Isi teks setelah "1. "
+                let status = "pending";
+                let rescheduleStr = "";
+
+                // Ekstrak status dari dalam teks terlebih dahulu
+                if (fullText.includes("(DATANG)") || fullText.includes("*(DATANG)*")) {
+                    status = "hadir";
+                    fullText = fullText.replace(/\*?\(DATANG\)\*?/g, '').trim();
+                } else if (fullText.includes("RESCHEDULE")) {
+                    status = "reschedule";
+                    let resMatch = fullText.match(/\*?\(RESCHEDULE(.*?)\)\*?/);
+                    rescheduleStr = resMatch ? resMatch[1].trim() : "";
+                    fullText = fullText.replace(/\*?\(RESCHEDULE.*?\)\*?/g, '').trim();
+                } else if (fullText.toLowerCase().includes("tidak datang") || fullText.includes("(TIDAK)")) {
+                    status = "batal";
+                    fullText = fullText.replace(/\*?\(TIDAK DATANG\)\*?/g, '').replace(/\*?\(TIDAK\)\*?/g, '').trim();
+                }
+
+                let phoneRaw = "";
+                let phoneClean = "";
+                let phoneDisplay = "Tanpa Nomor HP";
+                let name = "";
+                let address = "";
+
+                // Cari apakah ada nomor HP di sisa teks
+                const phoneMatch = fullText.match(phoneRegex);
+                if (phoneMatch) {
+                    phoneRaw = phoneMatch[0];
+                    phoneClean = phoneRaw.replace(/\s/g, '');
+                    phoneDisplay = phoneClean.replace(/(\d{4})(\d{4})(\d+)/, "$1-$2-$3");
+
+                    let parts = fullText.split(phoneRaw);
+                    name = parts[0].trim();
+                    address = parts[1] ? parts[1].trim() : "";
+                } else {
+                    // Jika tidak ada nomor HP, anggap semua teks sisa adalah nama/keterangan
+                    name = fullText;
+                }
+
+                patients.push({
+                    id: count,
+                    name: name,
+                    phoneClean: phoneClean,
+                    phoneDisplay: phoneDisplay,
+                    rawPhoneOriginal: phoneRaw, 
+                    address: address,
+                    status: status,
+                    rescheduleStr: rescheduleStr,
+                    visible: true
+                });
+            } else {
+                // Jika tidak diawali "1. ", maka ini adalah Header / Footer
+                headerText += line + "\n";
+            }
+        });
+
+        renderList();
+        
+        document.getElementById('workspace').classList.remove('hidden');
+        document.getElementById('searchContainer').classList.remove('hidden');
+        document.getElementById('bottomBar').classList.remove('hidden');
+        document.getElementById('inputSection').removeAttribute('open');
+        document.getElementById('bottomBar').classList.add('flex');
+        
+        window.scrollTo({ top: 100, behavior: 'smooth' });
+        exportData();
+        saveToLocalCache();
+    }
+
+    function renderList() {
+        const container = document.getElementById('patientList');
+        container.innerHTML = '';
+
+        patients.forEach((p, index) => {
+            if (!p.visible) return;
+
+            let statusClass = `status-${p.status}`;
+            
+            // Logic Tombol WA jika nomor tidak ada
+            let waButtonHTML = "";
+            if (p.phoneClean) {
+                let waLink = `https://wa.me/${p.phoneClean.replace(/^0/,'62')}`;
+                waButtonHTML = `
+                    <a href="${waLink}" target="_blank" onclick="markCard(${index})" 
+                       class="flex items-center justify-center gap-2 bg-green-500 text-white font-bold py-2.5 px-3 rounded-lg active:bg-green-600 text-sm shadow">
+                        <i class="fab fa-whatsapp"></i> CHAT
+                    </a>`;
+            } else {
+                waButtonHTML = `
+                    <button disabled class="flex items-center justify-center gap-2 bg-gray-200 text-gray-400 font-bold py-2.5 px-3 rounded-lg text-sm cursor-not-allowed border border-gray-300">
+                        <i class="fas fa-phone-slash"></i> NO WA
+                    </button>`;
+            }
+
+            let card = `
+                <div id="card-${index}" class="patient-card bg-white rounded-xl shadow-sm p-4 relative ${statusClass}">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="pr-4">
+                            <h3 class="font-bold text-gray-800 text-lg leading-tight">${p.name}</h3>
+                            <p class="text-sm ${p.phoneClean ? 'text-gray-500' : 'text-red-400'} font-mono mt-1">
+                                <i class="${p.phoneClean ? 'fab fa-whatsapp text-green-500' : 'fas fa-exclamation-circle text-red-400'}"></i> ${p.phoneDisplay}
+                            </p>
+                        </div>
+                        <div class="bg-gray-100 text-xs font-bold px-2 py-1 rounded text-gray-500 flex-shrink-0">#${p.id}</div>
+                    </div>
+                    ${p.address ? `<p class="text-sm text-gray-600 mb-4 border-l-2 border-gray-200 pl-2 line-clamp-2">${p.address}</p>` : '<div class="mb-4"></div>'}
+                    
+                    ${p.rescheduleStr ? `<div class="bg-orange-50 text-orange-700 text-xs font-bold p-2 rounded mb-3 border border-orange-200">📅 ${p.rescheduleStr}</div>` : ''}
+
+                    <div class="grid grid-cols-2 gap-3">
+                        ${waButtonHTML}
+                        <div class="relative">
+                            <select onchange="handleStatusChange(${index}, this.value)" 
+                                class="w-full h-full bg-white border border-gray-300 text-gray-700 font-bold py-2.5 px-3 rounded-lg appearance-none shadow-sm focus:ring-2 focus:ring-blue-500 text-sm">
+                                <option value="pending" ${p.status === 'pending' ? 'selected' : ''}>⏳ Belum</option>
+                                <option value="hadir" ${p.status === 'hadir' ? 'selected' : ''}>✅ Hadir</option>
+                                <option value="batal" ${p.status === 'batal' ? 'selected' : ''}>❌ Batal</option>
+                                <option value="reschedule" ${p.status === 'reschedule' ? 'selected' : ''}>🔄 Reschedule</option>
+                            </select>
+                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-700">
+                                <i class="fas fa-chevron-down text-xs"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.innerHTML += card;
+        });
+    }
+
+    function markCard(index) {
+        document.querySelectorAll('.active-card').forEach(el => el.classList.remove('active-card'));
+        const card = document.getElementById(`card-${index}`);
+        if(card) card.classList.add('active-card');
+    }
+
+    function filterPatients() {
+        const query = document.getElementById('searchBox').value.toLowerCase();
+        patients.forEach(p => {
+            const matchName = p.name.toLowerCase().includes(query);
+            const matchPhone = p.phoneClean.includes(query);
+            p.visible = matchName || matchPhone;
+        });
+        renderList();
+    }
+
+    function clearSearch() {
+        document.getElementById('searchBox').value = '';
+        filterPatients();
+    }
+
+    function handleStatusChange(index, value) {
+        if (value === 'reschedule') {
+            openRescheduleModal(index);
+        } else {
+            patients[index].status = value;
+            patients[index].rescheduleStr = "";
+            renderList();
+            markCard(index);
+            exportData();
+            saveToLocalCache();
+        }
+    }
+
+    function openRescheduleModal(index) {
+        activeIndex = index;
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        document.getElementById('resDate').valueAsDate = tomorrow;
+        updateDayPreview();
+
+        document.getElementById('rescheduleModal').classList.remove('hidden');
+        setTimeout(() => { document.getElementById('modalPanel').classList.remove('translate-y-full'); }, 10);
+    }
+
+    function closeModal() {
+        document.getElementById('modalPanel').classList.add('translate-y-full');
+        setTimeout(() => { document.getElementById('rescheduleModal').classList.add('hidden'); }, 300);
+        if (activeIndex !== -1 && patients[activeIndex].status !== 'reschedule') { renderList(); }
+    }
+
+    function selectTime(time) {
+        document.getElementById('selectedTime').value = time;
+        document.querySelectorAll('.time-btn').forEach(b => {
+            b.classList.remove('bg-blue-600', 'text-white', 'border-transparent');
+            b.classList.add('border-gray-300', 'text-gray-600');
+        });
+        const activeBtn = event.target;
+        activeBtn.classList.remove('border-gray-300', 'text-gray-600');
+        activeBtn.classList.add('bg-blue-600', 'text-white', 'border-transparent');
+    }
+
+    document.getElementById('resDate').addEventListener('change', updateDayPreview);
+
+    function updateDayPreview() {
+        const dateVal = document.getElementById('resDate').value;
+        if(!dateVal) return;
+        const days = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+        const d = new Date(dateVal);
+        document.getElementById('previewDay').innerText = `HARI: ${days[d.getDay()]}`;
+    }
+
+    function saveReschedule() {
+        const dateInput = document.getElementById('resDate').value;
+        const timeInput = document.getElementById('selectedTime').value;
+
+        if (!dateInput || !timeInput) return alert("⚠️ Pilih Tanggal & Waktu dulu ya!");
+
+        const days = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+        const dateObj = new Date(dateInput);
+        const dayName = days[dateObj.getDay()];
+        const dd = String(dateObj.getDate()).padStart(2, '0');
+        const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const yy = String(dateObj.getFullYear()).slice(-2);
+        
+        const finalStr = `${dayName} ${timeInput} ${dd}/${mm}/${yy}`;
+        patients[activeIndex].status = 'reschedule';
+        patients[activeIndex].rescheduleStr = finalStr;
+
+        closeModal();
+        renderList();
+        markCard(activeIndex);
+        exportData();
+        clearSearch();
+        saveToLocalCache();
+    }
+
+    function exportData() {
+        let result = headerText + "\n";
+        patients.forEach((p, i) => {
+            let statusTag = "";
+            let rescheduleText = p.rescheduleStr ? ` ${p.rescheduleStr}` : "";
+            
+            if (p.status === 'hadir') statusTag = " *(DATANG)*";
+            else if (p.status === 'batal') statusTag = " *(TIDAK DATANG)*";
+            else if (p.status === 'reschedule') statusTag = ` *(RESCHEDULE${rescheduleText})*`;
+
+            let phonePart = p.rawPhoneOriginal ? ` ${p.rawPhoneOriginal}` : "";
+            let addressPart = p.address ? ` ${p.address}` : "";
+
+            result += `${i+1}. ${p.name}${phonePart}${addressPart}${statusTag}\n`;
+        });
+        document.getElementById('finalOutput').value = result;
+    }
+
+    function copyExportResult() {
+        const copyText = document.getElementById("finalOutput");
+        copyText.classList.remove('hidden'); 
+        copyText.select();
+        copyText.setSelectionRange(0, 99999); 
+        document.execCommand("copy");
+        copyText.classList.add('hidden');
+        alert("✅ Laporan sudah dicopy!");
+    }
+</script>
+
+</body>
+</html>
